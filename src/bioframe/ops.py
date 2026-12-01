@@ -703,9 +703,7 @@ def cluster(
     if return_input:
         out_df = pd.concat([df, out_df], axis="columns")
 
-    out_df.set_index(df_index)
-
-    return out_df
+    return out_df.set_index(df_index)
 
 
 def merge(df, min_dist=0, cols=None, on=None):
