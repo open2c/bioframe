@@ -866,6 +866,18 @@ def test_overlap_ensure_int():
         assert overlap_dtypes[col] == pd.Int64Dtype()
 
 
+@pytest.mark.parametrize("return_input", [True, False])
+def test_cluster_preserves_interval_index(return_input):
+    intervals = pd.DataFrame(
+        [["chr1", 0, 3], ["chr1", 10, 12]],
+        columns=["chrom", "start", "end"],
+        index=pd.Index([1, 0], name="interval"),
+    )
+    clusters = bioframe.cluster(intervals, return_input=return_input)
+    pd.testing.assert_index_equal(clusters.index, intervals.index)
+    assert clusters.loc[1, "cluster_start"] == 0
+
+
 def test_cluster():
     df1 = pd.DataFrame(
         [
