@@ -866,6 +866,51 @@ def test_overlap_ensure_int():
         assert overlap_dtypes[col] == pd.Int64Dtype()
 
 
+@pytest.mark.filterwarnings(
+    "ignore:The inplace keyword in DataFrame.reset_index is deprecated"
+)
+@pytest.mark.parametrize("ensure_int", [True, False])
+@pytest.mark.parametrize(
+    ("how", "empty_left"),
+    [("left", False), ("right", True), ("outer", False), ("outer", True)],
+)
+def test_overlap_preserves_intervals_when_one_input_is_empty(
+    how, empty_left, ensure_int
+):
+    cols = ("chrom", "start", "end")
+    intervals = pd.DataFrame(
+        {"chrom": ["chr1"], "start": [2**53 + 1], "end": [2**53 + 3]},
+        index=[42],
+    ).astype({"chrom": object})
+    populated = intervals.reset_index(drop=True)
+    empty = intervals.iloc[:0]
+    left, right = (empty, intervals) if empty_left else (intervals, empty)
+    result = bioframe.overlap(
+        left,
+        right,
+        how=how,
+        return_index=True,
+        return_overlap=True,
+        ensure_int=ensure_int,
+        cols1=cols,
+        cols2=cols,
+    )
+    populated_suffix, empty_suffix = ("_", "") if empty_left else ("", "_")
+    assert result["index" + populated_suffix].tolist() == [42]
+    pd.testing.assert_frame_equal(
+        result[[col + populated_suffix for col in intervals.columns]].set_axis(
+            intervals.columns, axis=1
+        ),
+        populated,
+    )
+    empty_columns = ["index", "chrom", "start", "end"]
+    assert result[[col + empty_suffix for col in empty_columns]].isna().all().all()
+    assert result[["overlap_start", "overlap_end"]].isna().all().all()
+    expected_dtype = pd.Int64Dtype() if ensure_int else np.dtype("float64")
+    assert result["start" + empty_suffix].dtype == expected_dtype
+    assert result["end" + empty_suffix].dtype == expected_dtype
+
+
 def test_cluster():
     df1 = pd.DataFrame(
         [
