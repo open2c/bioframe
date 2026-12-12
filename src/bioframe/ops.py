@@ -358,6 +358,18 @@ def _to_nullable_dtype(dtype):
     return NUMPY_INT_TO_DTYPE.get(dtype, dtype)
 
 
+def _pad_empty_operand(df, start_col, end_col, ensure_int):
+    # Add a missing row for the unmatched index -1.
+    if ensure_int:
+        df = df.astype(
+            {
+                start_col: _to_nullable_dtype(df[start_col].dtype),
+                end_col: _to_nullable_dtype(df[end_col].dtype),
+            }
+        )
+    return df.reindex([0])
+
+
 def overlap(
     df1,
     df2,
@@ -469,6 +481,11 @@ def overlap(
         cols2=cols2,
         on=on,
     )
+
+    if df1.empty and events1.size:
+        df1 = _pad_empty_operand(df1, sk1, ek1, ensure_int)
+    if df2.empty and events2.size:
+        df2 = _pad_empty_operand(df2, sk2, ek2, ensure_int)
 
     # Generate output tables.
     index_col = return_index if isinstance(return_index, str) else "index"
