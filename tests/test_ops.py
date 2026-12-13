@@ -874,8 +874,9 @@ def test_overlap_ensure_int():
     ("how", "empty_left"),
     [("left", False), ("right", True), ("outer", False), ("outer", True)],
 )
+@pytest.mark.parametrize("multiindex", [False, True])
 def test_overlap_preserves_intervals_when_one_input_is_empty(
-    how, empty_left, ensure_int
+    how, empty_left, ensure_int, multiindex
 ):
     cols = ("chrom", "start", "end")
     intervals = pd.DataFrame(
@@ -884,6 +885,8 @@ def test_overlap_preserves_intervals_when_one_input_is_empty(
     ).astype({"chrom": object})
     populated = intervals.reset_index(drop=True)
     empty = intervals.iloc[:0]
+    if multiindex:
+        empty = empty.set_axis(pd.MultiIndex.from_arrays([[], []]))
     left, right = (empty, intervals) if empty_left else (intervals, empty)
     result = bioframe.overlap(
         left,

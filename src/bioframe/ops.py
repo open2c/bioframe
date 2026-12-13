@@ -367,7 +367,8 @@ def _pad_empty_operand(df, start_col, end_col, ensure_int):
                 end_col: _to_nullable_dtype(df[end_col].dtype),
             }
         )
-    return df.reindex([0])
+    # The placeholder has no source label, even for an empty MultiIndex.
+    return df.reset_index(drop=True).reindex([0])
 
 
 def overlap(
