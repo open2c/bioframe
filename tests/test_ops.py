@@ -772,6 +772,30 @@ def test_overlap():
         )
 
 
+@pytest.mark.parametrize("how", ["left", "right", "outer"])
+@pytest.mark.parametrize("ensure_int", [False, True])
+def test_overlap_masks_unmatched_coordinates(how, ensure_int):
+    cols = ["chrom", "start", "end"]
+    left = pd.DataFrame([["chr1", 1, 5], ["chr1", 11, 16]], columns=cols)
+    right = pd.DataFrame([["chr1", 2, 3], ["chr1", 21, 28]], columns=cols)
+    result = bioframe.overlap(
+        left,
+        right,
+        how=how,
+        return_index=True,
+        return_overlap="shared",
+        cols1=cols,
+        cols2=cols,
+        return_input=False,
+        ensure_int=ensure_int,
+    )
+    unmatched = result[["index", "index_"]].isna().any(axis=1)
+    assert unmatched.sum() == (2 if how == "outer" else 1)
+    coords = result[["shared_start", "shared_end"]]
+    assert coords[unmatched].isna().all().all()
+    assert coords[~unmatched].values.tolist() == [[2, 3]]
+
+
 def test_overlap_preserves_coord_dtypes():
     df1 = pd.DataFrame(
         [
