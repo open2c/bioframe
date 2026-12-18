@@ -62,6 +62,9 @@ def test_parse_region_string():
 
 def test_is_complete_ucsc_string():
     assert stringops.is_complete_ucsc_string("chrX:1M-2M")
+    assert not stringops.is_complete_ucsc_string("chrX:1M-")
+    assert not stringops.is_complete_ucsc_string("chrX:1M")
+    assert not stringops.is_complete_ucsc_string("chrX:1M-2unknown")
     assert not stringops.is_complete_ucsc_string("chrX")
     assert not stringops.is_complete_ucsc_string("1M-2M")
     assert not stringops.is_complete_ucsc_string(1000)
