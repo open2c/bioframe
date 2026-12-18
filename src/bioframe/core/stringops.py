@@ -58,10 +58,11 @@ def is_complete_ucsc_string(s: str) -> bool:
     """
     if not isinstance(s, str):
         return False
-    _, _, end = parse_region_string(s)
-    if end is None:
+    try:
+        _, _, end = parse_region_string(s)
+    except ValueError:
         return False
-    return True
+    return end is not None
 
 
 def _parse_humanized_int(s: str) -> int:
