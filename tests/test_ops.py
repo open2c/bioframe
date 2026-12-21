@@ -2289,3 +2289,18 @@ def test_sort_bedframe():
     assert (
         df.dtypes == bioframe.sort_bedframe(df, view_df, view_name_col="fruit").dtypes
     ).all()
+
+
+def test_count_overlaps_nullable_index_and_empty_right():
+    left = pd.DataFrame(
+        {"chrom": ["chr1"] * 3, "start": [0, 10, 30], "end": [10, 20, 30]}
+    )
+    right = pd.DataFrame(
+        {"chrom": ["chr1"] * 4, "start": [1, 3, 10, 30], "end": [5, 8, 10, 31]},
+        index=pd.Index([3, pd.NA, 9, 12], dtype="Int64"),
+    )
+    result = bioframe.count_overlaps(left.copy(), right, return_input=False)
+    assert result["count"].tolist() == [1, 1, 1]
+
+    result = bioframe.count_overlaps(left.copy(), right.iloc[:0], return_input=False)
+    assert result["count"].tolist() == [0, 0, 0]

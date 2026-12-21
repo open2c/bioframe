@@ -1413,25 +1413,13 @@ def count_overlaps(
 
     df1.reset_index(inplace=True, drop=True)
 
-    df_counts = overlap(
-        df1,
-        df2,
-        how="left",
-        return_input=False,
-        keep_order=True,
-        suffixes=suffixes,
-        return_index=True,
-        on=on,
-        cols1=cols1,
-        cols2=cols2,
+    left, right = _overlap_intidxs(
+        df1, df2, how="inner", on=on, cols1=cols1, cols2=cols2
     )
-
-    out_df = pd.DataFrame(
-        df_counts.groupby(["index" + suffixes[0]])["index" + suffixes[1]]
-        .count()
-        .values,
-        columns=["count"],
-    )
+    # The previous groupby counted non-null indices from df2.
+    left = left[~pd.isna(df2.index.take(right))]
+    counts = np.bincount(left, minlength=len(df1))
+    out_df = pd.DataFrame({"count": pd.array(counts, dtype="Int64")})
 
     if return_input:
         out_df = pd.concat([df1, out_df], axis="columns")
