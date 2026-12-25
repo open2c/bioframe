@@ -72,7 +72,18 @@ def sum_slices(arr, starts, ends):
     sums : numpy.ndarray
         Sums of the slices.
     """
-    sums = np.add.reduceat(arr, interweave(starts, ends))[::2]
+    bounds = interweave(starts, ends)
+    if not len(arr) and np.all(bounds == 0):
+        return np.repeat(arr.sum(axis=0, keepdims=True), len(starts), axis=0)
+
+    # reduceat rejects len(arr) as a stop. Move that boundary back one
+    # without copying the signal, then restore the final sample. Equal
+    # bounds already yield one sample, including for a last-bin singleton.
+    terminal = ends == len(arr)
+    bounds[bounds == len(arr)] = len(arr) - 1
+    sums = np.add.reduceat(arr, bounds)[::2]
+    if terminal.any():
+        sums[terminal & (starts < len(arr) - 1)] += arr[-1]
     sums[starts == ends] = 0
     return sums
 
