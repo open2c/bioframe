@@ -116,7 +116,7 @@ def arange_multi(starts, stops=None, lengths=None):
         lengths = stops - starts
 
     if np.isscalar(starts):
-        starts = np.full(len(stops), starts)
+        starts = np.full(len(lengths), starts)
 
     # Repeat start position index length times and concatenate
     cat_start = np.repeat(starts, lengths)
