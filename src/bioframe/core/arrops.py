@@ -775,7 +775,7 @@ def stack_intervals(starts, ends):
 
     borders = np.r_[starts, ends]
     lens = np.r_[ends - starts, ends - starts]
-    border_types = np.r_[np.ones_like(starts), -1 * np.ones_like(ends)]
+    border_types = np.r_[np.ones(n, dtype=np.int8), -np.ones(n, dtype=np.int8)]
     border_ids = np.r_[np.arange(1, n + 1), -1 * np.arange(1, n + 1)]
 
     border_order = np.lexsort([-lens, border_types, borders])
