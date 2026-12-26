@@ -49,7 +49,7 @@ def interweave(a, b):
     -----
     From https://stackoverflow.com/questions/5347065/interweaving-two-numpy-arrays
     """
-    out = np.empty((a.size + b.size,), dtype=a.dtype)
+    out = np.empty((a.size + b.size,), dtype=np.result_type(a, b))
     out[0::2] = a
     out[1::2] = b
     return out
