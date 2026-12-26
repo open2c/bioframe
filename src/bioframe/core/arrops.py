@@ -761,7 +761,11 @@ def coverage_intervals_rle(starts, ends, weights=None):
         weights = np.ones(n, dtype=np.int64)
 
     borders = np.r_[starts, ends]
-    coverage_change = np.r_[weights, -1 * weights]
+    weights = np.asarray(weights)
+    if weights.dtype.kind in "iub":
+        dtype = object if weights.dtype == np.uint64 else np.int64
+        weights = weights.astype(dtype, copy=False)
+    coverage_change = np.r_[weights, -weights]
 
     borders_order = np.argsort(borders)
     borders = borders[borders_order]
