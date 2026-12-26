@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from typing import Optional, Tuple, Union
 
 import pandas as pd
@@ -72,7 +73,7 @@ def _parse_humanized_int(s: str) -> int:
         return int(value)
 
     # Parse and apply the multiplier. Remaining decimal places are dropped.
-    value = float(value)
+    value = Decimal(value)
     unit = unit.upper().strip()
     if unit in ("K", "KB"):
         value *= 1_000
