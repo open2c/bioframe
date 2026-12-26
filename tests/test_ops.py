@@ -2299,8 +2299,24 @@ def test_count_overlaps_nullable_index_and_empty_right():
         {"chrom": ["chr1"] * 4, "start": [1, 3, 10, 30], "end": [5, 8, 10, 31]},
         index=pd.Index([3, pd.NA, 9, 12], dtype="Int64"),
     )
-    result = bioframe.count_overlaps(left.copy(), right, return_input=False)
+    cols = ("chrom", "start", "end")
+    left.index = [5, 6, 9]
+    result = bioframe.count_overlaps(
+        left, right, cols1=cols, cols2=cols, return_input=False
+    )
+    pd.testing.assert_index_equal(left.index, pd.RangeIndex(3))
     assert result["count"].tolist() == [1, 1, 1]
 
-    result = bioframe.count_overlaps(left.copy(), right.iloc[:0], return_input=False)
+    result = bioframe.count_overlaps(
+        left.copy(), right.iloc[:0], cols1=cols, cols2=cols, return_input=False
+    )
     assert result["count"].tolist() == [0, 0, 0]
+
+
+def test_count_overlaps_validation():
+    cols = ("chrom", "start", "end")
+    df = pd.DataFrame([["chr1", 1, 5]], columns=cols)
+    with pytest.raises(ValueError, match="starts exceed ends"):
+        bioframe.count_overlaps(df, df.assign(start=6), cols1=cols, cols2=cols)
+    with pytest.raises(ValueError, match="should not contain chromosome"):
+        bioframe.count_overlaps(df, df, on=["chrom"], cols1=cols, cols2=cols)

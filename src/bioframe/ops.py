@@ -358,6 +358,23 @@ def _to_nullable_dtype(dtype):
     return NUMPY_INT_TO_DTYPE.get(dtype, dtype)
 
 
+def _validate_overlap_inputs(df1, df2, cols1, cols2, on):
+    cols1 = _get_default_colnames() if cols1 is None else cols1
+    cols2 = _get_default_colnames() if cols2 is None else cols2
+    checks.is_bedframe(df1, raise_errors=True, cols=cols1)
+    checks.is_bedframe(df2, raise_errors=True, cols=cols2)
+
+    if on is not None:
+        if not isinstance(on, list):
+            raise ValueError("on=[] must be None or list")
+        if cols1[0] in on or cols2[0] in on:
+            raise ValueError("on=[] should not contain chromosome colnames")
+        _verify_columns(df1, on)
+        _verify_columns(df2, on)
+
+    return cols1, cols2
+
+
 def overlap(
     df1,
     df2,
@@ -443,23 +460,14 @@ def overlap(
     corresponding coordinate columns will preserve the same dtype in the
     output, with missing data stored as ``NA``.
     """
-    ck1, sk1, ek1 = _get_default_colnames() if cols1 is None else cols1
-    ck2, sk2, ek2 = _get_default_colnames() if cols2 is None else cols2
-    checks.is_bedframe(df1, raise_errors=True, cols=[ck1, sk1, ek1])
-    checks.is_bedframe(df2, raise_errors=True, cols=[ck2, sk2, ek2])
+    cols1, cols2 = _validate_overlap_inputs(df1, df2, cols1, cols2, on)
+    _, sk1, ek1 = cols1
+    _, sk2, ek2 = cols2
 
     if (how == "left") and (keep_order is None):
         keep_order = True
     if (how != "left") and keep_order:
         raise ValueError("keep_order=True only allowed for how='left'")
-
-    if on is not None:
-        if not isinstance(on, list):
-            raise ValueError("on=[] must be None or list")
-        if (ck1 in on) or (ck2 in on):
-            raise ValueError("on=[] should not contain chromosome colnames")
-        _verify_columns(df1, on)
-        _verify_columns(df2, on)
 
     events1, events2 = _overlap_intidxs(
         df1,
@@ -1411,8 +1419,9 @@ def count_overlaps(
 
     """
 
-    df1.reset_index(inplace=True, drop=True)
+    df1.index = pd.RangeIndex(len(df1))
 
+    cols1, cols2 = _validate_overlap_inputs(df1, df2, cols1, cols2, on)
     left, right = _overlap_intidxs(
         df1, df2, how="inner", on=on, cols1=cols1, cols2=cols2
     )
