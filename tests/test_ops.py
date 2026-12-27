@@ -1491,6 +1491,93 @@ def test_closest():
     )
 
 
+def test_closest_empty_and_no_match():
+    df = pd.DataFrame([["chr1", 100, 110]], columns=["chrom", "start", "end"])
+    empty = pd.DataFrame({c: pd.Series([], dtype=t) for c, t in df.dtypes.items()})
+    expected_na = pd.DataFrame(
+        [["chr1", 100, 110, pd.NA, pd.NA, pd.NA, pd.NA]],
+        columns=["chrom", "start", "end", "chrom_", "start_", "end_", "distance"],
+    ).astype(
+        {
+            "chrom_": df["chrom"].dtype,
+            "start_": pd.Int64Dtype(),
+            "end_": pd.Int64Dtype(),
+            "distance": pd.Int64Dtype(),
+        }
+    )
+
+    # Empty df2: every interval in df1 has no closest match.
+    pd.testing.assert_frame_equal(expected_na, bioframe.closest(df, empty))
+    df_other = pd.DataFrame([["chr2", 100, 110]], columns=["chrom", "start", "end"])
+    pd.testing.assert_frame_equal(
+        bioframe.closest(
+            df, df_other, return_index=True, return_overlap=True, return_distance=True
+        ),
+        bioframe.closest(
+            df, empty, return_index=True, return_overlap=True, return_distance=True
+        ),
+    )
+
+    # No non-overlapping interval exists.
+    pd.testing.assert_frame_equal(
+        expected_na, bioframe.closest(df, df.copy(), ignore_overlaps=True)
+    )
+
+    # Empty df1 (with non-empty df2, empty df2, and self-closest df2=None).
+    for result in (
+        bioframe.closest(empty, df),
+        bioframe.closest(empty, empty.copy()),
+        bioframe.closest(empty),
+    ):
+        assert result.empty
+        assert list(result.columns) == list(expected_na.columns)
+
+    # Empty df2 matches the no-overlapping-chromosome result across options,
+    # extra columns (including categorical and nullable dtypes), and custom index.
+    df1_multi = pd.DataFrame(
+        [["chr1", 100, 110], ["chr1", 200, 220], ["chr2", 50, 60]],
+        columns=["chrom", "start", "end"],
+    )
+    df2_other = pd.DataFrame(
+        {
+            "chrom": pd.Categorical(["chr3"], categories=["chr1", "chr2", "chr3"]),
+            "start": [10],
+            "end": [20],
+            "score": [42],
+            "flag": pd.array([True], dtype="boolean"),
+            "label": ["x"],
+        },
+        index=pd.Index(["row0"]),
+    )
+    df2_empty = df2_other.iloc[:0]
+
+    for kwargs in (
+        {
+            "return_index": True,
+            "return_overlap": True,
+            "return_distance": True,
+            "return_input": True,
+        },
+        {
+            "return_index": "idx",
+            "return_overlap": True,
+            "return_distance": False,
+            "return_input": False,
+        },
+        {
+            "return_index": False,
+            "return_overlap": False,
+            "return_distance": False,
+            "return_input": True,
+            "suffixes": ("_1", "_2"),
+        },
+    ):
+        pd.testing.assert_frame_equal(
+            bioframe.closest(df1_multi, df2_other, **kwargs),
+            bioframe.closest(df1_multi, df2_empty, **kwargs),
+        )
+
+
 def test_coverage():
     #### coverage does not exceed length of original interval
     df1 = pd.DataFrame([["chr1", 3, 8]], columns=["chrom", "start", "end"])

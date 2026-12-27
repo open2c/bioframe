@@ -1174,6 +1174,7 @@ def closest(
         cols2=cols2,
     )
     na_mask = events2 == -1
+    empty_df2 = df2.empty and len(events2) > 0
 
     # Generate output tables.
     df_index1 = None
@@ -1181,53 +1182,87 @@ def closest(
     if return_index:
         colname = return_index if isinstance(return_index, str) else "index"
         df_index1 = pd.DataFrame({colname + suffixes[0]: df1.index[events1]})
-        df_index2 = pd.DataFrame({colname + suffixes[1]: df2.index[events2]})
+        if empty_df2:
+            df_index2 = pd.DataFrame({colname + suffixes[1]: df2.index}).reindex(
+                range(len(events2))
+            )
+        else:
+            df_index2 = pd.DataFrame({colname + suffixes[1]: df2.index[events2]})
         df_index2[na_mask] = pd.NA
 
     df_overlap = None
     if return_overlap:
-        overlap_start = np.maximum(df1[sk1].values[events1], df2[sk2].values[events2])
-        overlap_end = np.minimum(df1[ek1].values[events1], df2[ek2].values[events2])
-        have_overlap = overlap_start < overlap_end
-        df_overlap = pd.DataFrame(
-            {
-                "have_overlap": have_overlap,
-                "overlap_start": np.where(have_overlap, overlap_start, None),
-                "overlap_end": np.where(have_overlap, overlap_end, None),
-            }
-        ).astype(
-            dtype={
-                "have_overlap": pd.BooleanDtype(),
-                "overlap_start": pd.Int64Dtype(),
-                "overlap_end": pd.Int64Dtype(),
-            }
-        )
-        df_overlap[na_mask] = pd.NA
+        if empty_df2:
+            df_overlap = pd.DataFrame(
+                {
+                    "have_overlap": pd.Series(
+                        pd.NA, index=range(len(events2)), dtype=pd.BooleanDtype()
+                    ),
+                    "overlap_start": pd.Series(
+                        pd.NA, index=range(len(events2)), dtype=pd.Int64Dtype()
+                    ),
+                    "overlap_end": pd.Series(
+                        pd.NA, index=range(len(events2)), dtype=pd.Int64Dtype()
+                    ),
+                }
+            )
+        else:
+            overlap_start = np.maximum(
+                df1[sk1].values[events1], df2[sk2].values[events2]
+            )
+            overlap_end = np.minimum(df1[ek1].values[events1], df2[ek2].values[events2])
+            have_overlap = overlap_start < overlap_end
+            df_overlap = pd.DataFrame(
+                {
+                    "have_overlap": have_overlap,
+                    "overlap_start": np.where(have_overlap, overlap_start, None),
+                    "overlap_end": np.where(have_overlap, overlap_end, None),
+                }
+            ).astype(
+                dtype={
+                    "have_overlap": pd.BooleanDtype(),
+                    "overlap_start": pd.Int64Dtype(),
+                    "overlap_end": pd.Int64Dtype(),
+                }
+            )
+            df_overlap[na_mask] = pd.NA
 
     df_distance = None
     if return_distance:
-        distance_left = np.maximum(
-            0,
-            df1[sk1].values[events1] - df2[ek2].values[events2],
-        )
-        distance_right = np.maximum(
-            0,
-            df2[sk2].values[events2] - df1[ek1].values[events1],
-        )
-        df_distance = pd.DataFrame(
-            {
-                "distance": np.maximum(distance_left, distance_right),
-            },
-            dtype=pd.Int64Dtype(),
-        )
-        df_distance[na_mask] = pd.NA
+        if empty_df2:
+            df_distance = pd.DataFrame(
+                {
+                    "distance": pd.Series(
+                        pd.NA, index=range(len(events2)), dtype=pd.Int64Dtype()
+                    ),
+                }
+            )
+        else:
+            distance_left = np.maximum(
+                0,
+                df1[sk1].values[events1] - df2[ek2].values[events2],
+            )
+            distance_right = np.maximum(
+                0,
+                df2[sk2].values[events2] - df1[ek1].values[events1],
+            )
+            df_distance = pd.DataFrame(
+                {
+                    "distance": np.maximum(distance_left, distance_right),
+                },
+                dtype=pd.Int64Dtype(),
+            )
+            df_distance[na_mask] = pd.NA
 
     df_input1 = None
     df_input2 = None
     if return_input:
         df_input1 = df1.iloc[events1].reset_index(drop=True)
         df_input1.columns = [col + suffixes[0] for col in df_input1.columns]
-        df_input2 = df2.iloc[events2].reset_index(drop=True)
+        if empty_df2:
+            df_input2 = df2.reset_index(drop=True).reindex(range(len(events2)))
+        else:
+            df_input2 = df2.iloc[events2].reset_index(drop=True)
         df_input2.columns = [col + suffixes[1] for col in df_input2.columns]
         df_input2 = df_input2.astype(
             {sk2 + suffixes[1]: pd.Int64Dtype(), ek2 + suffixes[1]: pd.Int64Dtype()}
