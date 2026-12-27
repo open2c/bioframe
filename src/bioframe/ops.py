@@ -239,6 +239,13 @@ def _minus(inds1, inds2, n1, n2, how):
     return inds1_unpaired, inds2_unpaired
 
 
+def _group_intervals(df, cols, on):
+    chrom, start, end = cols
+    by = [chrom] if on is None else [chrom, *on]
+    groups = df.groupby(by, observed=True, dropna=False).indices
+    return groups, df[start].values, df[end].values
+
+
 def _overlap_intidxs(df1, df2, how="left", cols1=None, cols2=None, on=None):
     """
     Find pairs of overlapping genomic intervals and return the integer
@@ -276,24 +283,9 @@ def _overlap_intidxs(df1, df2, how="left", cols1=None, cols2=None, on=None):
     _verify_columns(df1, [ck1, sk1, ek1])
     _verify_columns(df2, [ck2, sk2, ek2])
 
-    # Determine grouping columns.
-    by1 = [ck1]
-    by2 = [ck2]
-    if on is not None:
-        by1 += on
-        by2 += on
-
-    # Mappings of group keys to integer indices.
-    df1_groups = df1.groupby(by1, observed=True, dropna=False).indices
-    df2_groups = df2.groupby(by2, observed=True, dropna=False).indices
+    df1_groups, starts1, ends1 = _group_intervals(df1, (ck1, sk1, ek1), on)
+    df2_groups, starts2, ends2 = _group_intervals(df2, (ck2, sk2, ek2), on)
     group_keys = set.union(set(df1_groups), set(df2_groups))
-
-    # Extract coordinate fields as arrays.
-    # Will produce a numpy array or pandas array, depending on the dtype.
-    starts1 = df1[sk1].values
-    ends1 = df1[ek1].values
-    starts2 = df2[sk2].values
-    ends2 = df2[ek2].values
 
     # Match groups by key and find overlapping intervals.
     events1 = []
@@ -1422,12 +1414,26 @@ def count_overlaps(
     df1.index = pd.RangeIndex(len(df1))
 
     cols1, cols2 = _validate_overlap_inputs(df1, df2, cols1, cols2, on)
-    left, right = _overlap_intidxs(
-        df1, df2, how="inner", on=on, cols1=cols1, cols2=cols2
-    )
-    # The previous groupby counted non-null indices from df2.
-    left = left[~pd.isna(df2.index.take(right))]
-    counts = np.bincount(left, minlength=len(df1))
+    groups1, starts1, ends1 = _group_intervals(df1, cols1, on)
+    groups2, starts2, ends2 = _group_intervals(df2, cols2, on)
+    # As in groupby.count(), missing right-hand index labels do not contribute.
+    valid = df2.index.notna()
+    counts = np.zeros(len(df1), dtype=np.int64)
+    for key in groups1.keys() & groups2.keys():
+        left, right = groups1[key], groups2[key]
+        right = right[valid[right]]
+        (order, lo, hi), (_, first, stop) = arrops._overlap_ranges(
+            starts1[left], ends1[left], starts2[right], ends2[right]
+        )
+        # Right intervals starting inside each left interval, including ties.
+        inside = np.maximum(hi - lo, 0)
+        # Each earlier right interval covers a range of sorted left starts.
+        # Add one at its first match and subtract one past its last match.
+        matched = first < stop
+        delta = np.bincount(first[matched], minlength=len(left) + 1)
+        delta -= np.bincount(stop[matched], minlength=len(left) + 1)
+        counts[left[order]] = inside + delta[:-1].cumsum()
+
     out_df = pd.DataFrame({"count": pd.array(counts, dtype="Int64")})
 
     if return_input:

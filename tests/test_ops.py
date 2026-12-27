@@ -2320,3 +2320,15 @@ def test_count_overlaps_validation():
         bioframe.count_overlaps(df, df.assign(start=6), cols1=cols, cols2=cols)
     with pytest.raises(ValueError, match="should not contain chromosome"):
         bioframe.count_overlaps(df, df, on=["chrom"], cols1=cols, cols2=cols)
+
+
+def test_count_overlaps_nested_and_tied_starts():
+    cols = ("chrom", "start", "end")
+    left = pd.DataFrame(
+        {"chrom": ["a"] * 5, "start": [5, 0, 2, 2, 10], "end": [7, 10, 2, 5, 11]}
+    )
+    right = pd.DataFrame(
+        {"chrom": ["a"] * 5, "start": [2, 0, 5, 2, 1], "end": [5, 10, 5, 5, 6]}
+    )
+    result = bioframe.count_overlaps(left, right, cols1=cols, cols2=cols)
+    assert result["count"].tolist() == [3, 5, 4, 4, 0]
