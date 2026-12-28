@@ -318,6 +318,21 @@ def test_is_tiling():
     assert not is_tiling(df1, chromsizes)
 
 
+@pytest.mark.parametrize("dtype", ["uint32", "UInt64"])
+def test_is_bedframe_unsigned_coordinates(dtype):
+    df = pd.DataFrame(
+        {
+            "chrom": ["chr1", "chr1"],
+            "start": pd.Series([5, 3], dtype=dtype),
+            "end": pd.Series([5, 2], dtype=dtype),
+        }
+    )
+    assert is_bedframe(df.iloc[:1])
+    assert not is_bedframe(df)
+    with pytest.raises(ValueError, match="starts exceed ends for 1 intervals"):
+        is_bedframe(df, raise_errors=True)
+
+
 def test_is_bedframe():
     #   missing a column
     df1 = pd.DataFrame(
