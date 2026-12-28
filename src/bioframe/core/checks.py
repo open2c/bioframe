@@ -226,10 +226,11 @@ def is_viewframe(region_df, raise_errors=False, view_name_col="name", cols=None)
             raise TypeError("Invalid view: invalid column names")
         return False
 
-    if not is_bedframe(region_df, cols=cols):
-        if raise_errors:
-            raise ValueError("Invalid view: not a bedframe")
-        return False
+    try:
+        if not is_bedframe(region_df, raise_errors=raise_errors, cols=cols):
+            return False
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Invalid view: not a bedframe") from exc
 
     if pd.isna(region_df).values.any():
         if raise_errors:

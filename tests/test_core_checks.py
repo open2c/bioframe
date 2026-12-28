@@ -499,3 +499,17 @@ def test_is_sorted():
 
     # view_df specifies a different ordering, so should not be sorted
     assert not is_sorted(bfs)
+
+
+@pytest.mark.parametrize(
+    "start, cause, message",
+    [(2, ValueError, "starts exceed ends"), ("0", TypeError, "Invalid column dtypes")],
+)
+def test_is_viewframe_chains_bedframe_error(start, cause, message):
+    df = pd.DataFrame({"chrom": ["chr1"], "start": [start], "end": [1], "name": ["a"]})
+
+    assert not is_viewframe(df)
+    with pytest.raises(ValueError, match="Invalid view: not a bedframe") as exc:
+        is_viewframe(df, raise_errors=True)
+    assert isinstance(exc.value.__cause__, cause)
+    assert message in str(exc.value.__cause__)
