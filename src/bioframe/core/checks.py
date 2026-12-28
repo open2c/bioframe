@@ -76,11 +76,12 @@ def is_bedframe(
             )
         return False
 
-    if ((df[ek1] - df[sk1]) < 0).any():
+    reversed_intervals = df[sk1] > df[ek1]
+    if reversed_intervals.any():
         if raise_errors:
             raise ValueError(
                 f"Invalid bedframe: starts exceed ends for "
-                f"{sum((df[ek1] - df[sk1]) < 0)} intervals"
+                f"{reversed_intervals.sum()} intervals"
             )
         return False
 
