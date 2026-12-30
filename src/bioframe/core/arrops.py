@@ -465,7 +465,12 @@ def merge_intervals(starts, ends, min_dist=0):
     cluster_borders[-1] = True
 
     if min_dist is not None:
-        cluster_borders[1:-1] = starts[1:] > ends[:-1] + min_dist
+        # Adding the allowed gap in a narrow coordinate dtype can wrap
+        # and incorrectly split overlapping intervals.
+        limits = ends[:-1]
+        if limits.dtype.kind in "iu" and limits.dtype.itemsize < 8:
+            limits = limits.astype(np.int64)
+        cluster_borders[1:-1] = starts[1:] > limits + min_dist
     else:
         cluster_borders[1:-1] = starts[1:] >= ends[:-1]
 
