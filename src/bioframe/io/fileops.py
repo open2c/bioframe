@@ -512,6 +512,78 @@ def _find_ucsc_binary(path, cmd):
     return cmd
 
 
+def _normalize_chromsizes(chromsizes):
+    """Return a Series mapping chromosome names to integer lengths in bp."""
+    if isinstance(chromsizes, dict):
+        chromsizes = pd.Series(chromsizes, name="length")
+    elif isinstance(chromsizes, pd.DataFrame):
+        columns = set(chromsizes.columns)
+        if {"chrom", "length"}.issubset(columns):
+            chromsizes = chromsizes.set_index("chrom")["length"]
+        elif {"name", "length"}.issubset(columns):
+            chromsizes = chromsizes.set_index("name")["length"]
+        elif {"chrom", "start", "end"}.issubset(columns):
+            if not (chromsizes["start"] == 0).all():
+                raise ValueError(
+                    "chromsizes given as a viewframe-style DataFrame must have "
+                    "start=0 on every row. Use a Series indexed by chromosome "
+                    "name or a DataFrame with 'chrom' and 'length' columns."
+                )
+            chromsizes = chromsizes.set_index("chrom")["end"]
+        else:
+            raise ValueError(
+                "chromsizes DataFrame must include ('chrom', 'length'), "
+                "('name', 'length'), or viewframe columns ('chrom', 'start', "
+                f"'end'). Extra columns such as 'name' are ignored when the "
+                f"required columns are present. Got: {list(chromsizes.columns)}."
+            )
+        chromsizes = chromsizes.rename("length")
+    elif isinstance(chromsizes, pd.Series):
+        chromsizes = chromsizes.copy()
+    else:
+        raise TypeError(
+            f"chromsizes must be a pandas Series, dict, or DataFrame, "
+            f"not {type(chromsizes).__name__}."
+        )
+
+    if isinstance(chromsizes.index, pd.RangeIndex):
+        raise ValueError(
+            "chromsizes must be indexed by chromosome name, but got a "
+            "default RangeIndex (0, 1, 2, ...). If you have a DataFrame "
+            "with 'chrom' and 'length' columns, pass the whole DataFrame or "
+            "use df.set_index('chrom')['length']."
+        )
+
+    try:
+        lengths = pd.to_numeric(chromsizes, errors="raise")
+    except (ValueError, TypeError) as err:
+        raise ValueError(
+            "chromsizes values must be integer chromosome lengths in base "
+            "pairs, indexed by chromosome name. If you see chromosome names "
+            "in the values, the index and values may be swapped—build the "
+            "Series with chromosome names as the index."
+        ) from err
+
+    if lengths.isna().any():
+        raise ValueError("chromsizes contains missing or non-numeric lengths.")
+
+    if (lengths % 1 != 0).any():
+        raise ValueError(
+            "chromsizes lengths must be integer base-pair counts; "
+            "fractional values are not allowed."
+        )
+
+    lengths = lengths.astype(np.int64)
+    if (lengths < 0).any():
+        raise ValueError("chromsizes lengths must be non-negative.")
+
+    return pd.Series(
+        lengths.values,
+        index=chromsizes.index.map(str),
+        name="length",
+    )
+
+
 def to_bigwig(
     df, chromsizes, outpath, value_field=None, engine="ucsc", path_to_binary=None
 ):
@@ -522,8 +594,10 @@ def to_bigwig(
     df : pandas.DataFrame
         Data frame with columns 'chrom', 'start', 'end' and one or more value
         columns
-    chromsizes : pandas.Series
-        Series indexed by chromosome name mapping to their lengths in bp
+    chromsizes : pandas.Series, dict or pandas.DataFrame
+        Chromosome lengths in base pairs, keyed by chromosome name.
+        DataFrames may contain 'chrom' or 'name' and 'length', or
+        'chrom', 'start' and 'end' with all starts equal to zero.
     outpath : str
         The output BigWig file path
     value_field : str, optional
@@ -545,6 +619,8 @@ def to_bigwig(
     if not is_bedgraph:
         raise ValueError(f"A bedGraph-like DataFrame is required, got {df.columns}")
 
+    chromsizes = _normalize_chromsizes(chromsizes)
+
     if value_field is None:
         value_field = df.columns[3]
 
@@ -558,7 +634,7 @@ def to_bigwig(
 
         with tempfile.NamedTemporaryFile(suffix=".bg") as f, \
              tempfile.NamedTemporaryFile("wt", suffix=".chrom.sizes") as cs:  # fmt: skip # noqa: E501
-            pd.Series(chromsizes).to_csv(cs, sep="\t", header=False)
+            chromsizes.to_csv(cs, sep="\t", header=False)
             cs.flush()
 
             bg.to_csv(
@@ -585,8 +661,7 @@ def to_bigwig(
             ) from None
 
         f = pybigtools.open(outpath, "w")
-        if issubclass(type(chromsizes), pd.Series):
-            chromsizes = chromsizes.astype(int).to_dict()
+        chromsizes = chromsizes.astype(int).to_dict()
 
         bg = bg.astype({"chrom": str, "start": int, "end": int, value_field: float})
         f.write(chroms=chromsizes, vals=bg.itertuples(index=False))
@@ -603,8 +678,10 @@ def to_bigbed(
     df : pandas.DataFrame
         Data frame with columns 'chrom', 'start', 'end' and one or more value
         columns
-    chromsizes : pandas.Series
-        Series indexed by chromosome name mapping to their lengths in bp
+    chromsizes : pandas.Series, dict or pandas.DataFrame
+        Chromosome lengths in base pairs, keyed by chromosome name.
+        DataFrames may contain 'chrom' or 'name' and 'length', or
+        'chrom', 'start' and 'end' with all starts equal to zero.
     outpath : str
         The output BigWig file path
     value_field : str, optional
@@ -624,13 +701,15 @@ def to_bigbed(
     m = len(bed.columns) - n
     schema = f"bed{n}+{m}" if m > 0 else f"bed{n}"
 
+    chromsizes = _normalize_chromsizes(chromsizes)
+
     if engine.lower() == "ucsc":
         if path_to_binary is None:
             cmd = _find_ucsc_binary(path_to_binary, "bedToBigBed")
 
         with tempfile.NamedTemporaryFile(suffix=".bed") as f, \
              tempfile.NamedTemporaryFile("wt", suffix=".chrom.sizes") as cs:  # fmt: skip # noqa: E501
-            pd.Series(chromsizes).to_csv(cs, sep="\t", header=False)
+            chromsizes.to_csv(cs, sep="\t", header=False)
             cs.flush()
 
             bed.to_csv(
@@ -657,8 +736,7 @@ def to_bigbed(
             ) from None
 
         f = pybigtools.open(outpath, "w")
-        if issubclass(type(chromsizes), pd.Series):
-            chromsizes = chromsizes.astype(int).to_dict()
+        chromsizes = chromsizes.astype(int).to_dict()
 
         bed = bed.astype({"chrom": str, "start": int, "end": int})
         record_iter = (
